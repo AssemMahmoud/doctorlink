@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>تسجيل حضور الطلاب</title>
+
+<script src="https://unpkg.com/html5-qrcode"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<style>
+body{
+  font-family:Cairo;
+  background:#f4f6ff;
+  text-align:center;
+  padding:20px;
+}
+#reader{
+  width:320px;
+  margin:auto;
+}
+h2{
+  color:#4a47ff;
+}
+button{
+  background:#4a47ff;
+  color:white;
+  border:none;
+  padding:10px 20px;
+  border-radius:8px;
+  margin:10px;
+  cursor:pointer;
+}
+button:hover{
+  background:#3a38c8;
+}
+#result{
+  margin-top:15px;
+  font-weight:bold;
+}
+</style>
+</head>
+<body>
+
+<h2>مسح QR لتسجيل الحضور</h2>
+<div id="reader"></div>
+<p id="result"></p>
+<button onclick="exportExcel()">تصدير Excel</button>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-app.js";
+import { getDatabase, ref, push, get, child } from "https://www.gstatic.com/firebasejs/12.10.0/firebase-database.js";
+
+// 🔹 Firebase Config
+const firebaseConfig = {
+apiKey: "AIzaSyDUg2-Qu1lqfFdIGqImGoFiAs1VTdRANoc",
+authDomain: "qratena-eb129.firebaseapp.com",
+databaseURL: "https://qratena-eb129-default-rtdb.firebaseio.com",
+projectId: "qratena-eb129",
+storageBucket: "qratena-eb129.firebasestorage.app",
+messagingSenderId: "263877406752",
+appId: "1:263877406752:web:664deac1227150fea5cc45",
+measurementId: "G-SN1NVC9E7X"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+let attendanceList = []; // لتخزين بيانات محلياً لتصدير Excel
+
+async function onScanSuccess(decodedText){
+  try{
+    let data = JSON.parse(decodedText);
+
+    // ❌ تحقق إن الطالب لم يسجل مسبقاً في نفس اليوم والوقت
+    const snapshot = await get(child(ref(db), "attendance"));
+    let exists = false;
+    snapshot.forEach(snap=>{
+      const d = snap.val();
+      if(d.seat === data.seat && d.day === data.day && d.time === data.time){
+        exists = true;
+      }
+    });
+
+    if(exists){
+      document.getElementById("result").innerHTML = `❌ ${data.name} مسجل بالفعل`;
+      return;
+    }
+
+    // ✅ إضافة الحضور
+    const newRef = push(ref(db,"attendance"));
+    newRef.set({
+      name:data.name,
+      seat:data.seat,
+      section:data.section,
+      day:data.day,
+      time:data.time,
+      timestamp:Date.now()
+    });
+
+    attendanceList.push({
+      الاسم: data.name,
+      رقم_الجلوس: data.seat,
+      البرنامج: data.section,
+      اليوم: data.day,
+      الوقت: data.time
+    });
+
+    document.getElementById("result").innerHTML = `✅ تم تسجيل حضور: ${data.name}`;
+
+  }catch(e){
+    document.getElementById("result").innerHTML = "❌ QR غير صالح";
+  }
+}
+
+// 📷 إعداد الماسح
+const scanner = new Html5QrcodeScanner("reader",{ fps:10, qrbox:250 });
+scanner.render(onScanSuccess);
+
+// 📝 تصدير Excel
+function exportExcel(){
+  if(attendanceList.length===0){
+    alert("لا يوجد بيانات لتصدير");
+    return;
+  }
+  const ws = XLSX.utils.json_to_sheet(attendanceList);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Attendance");
+  XLSX.writeFile(wb,"Attendance.xlsx");
+}
+
+</script>
+</body>
+</html>
